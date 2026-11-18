@@ -239,7 +239,7 @@ function new_force_density_point!(storage::BBTMStorage, system::Peridynamics.Bon
         j = bond.neighbor
         Δxij = Peridynamics.get_vector_diff(position, i, j)
         ε = bond_stretch[bond_id]
-        ω = bond_active[bond_id] #* 1.0 * mbd_m[bond_id]
+        ω = bond_active[bond_id] * mbd_m[bond_id]
         b = ω * params.bc * ε * volume[j] .* Δxij
         Peridynamics.update_add_vector!(b_int, i, b)
     end
@@ -257,7 +257,7 @@ function new_force_density_point!(storage::BBTMStorage, system::Peridynamics.Bon
         Δxij = Peridynamics.get_vector_diff(position, i, j)
         ε = bond_stretch[bond_id]
         params_j = Peridynamics.get_params(paramhandler, j)
-        ω = bond_active[bond_id] #* mbd_m[bond_id] 
+        ω = bond_active[bond_id] * mbd_m[bond_id]
         b = ω * (params_i.bc + params_j.bc) / 2 * ε * volume[j] .* Δxij
         Peridynamics.update_add_vector!(b_int, i, b)
     end
@@ -293,7 +293,7 @@ function cou_pflux_point!(storage::BBTMStorage, system::Peridynamics.BondSystem,
         ev = (Δxijx * Δvijx + Δxijy * Δvijy + Δxijz * Δvijz) / l
         Δtem = storage.temperature[1, j] - storage.temperature[1, i]
         storage.pflux[1, i] += storage.bond_active[bond_id] * (param.kp * Δtem / L -
-                    ev * 0.5 * param.rft * param.bc * param.aph) * system.volume[j] #* mof_th
+                    ev * 0.5 * param.rft * param.bc * param.aph) * system.volume[j] * mof_th
     end
     return nothing
 end
@@ -306,7 +306,7 @@ function cou_pflux_point!(storage::BBTMStorage, system::Peridynamics.BondSystem,
         bond = system.bonds[bond_id]
         j, L = bond.neighbor, bond.length
         
-        mof_th = 1.0 #mbd_t[bond_id]
+        mof_th = mbd_t[bond_id]
 
         Δxijx = storage.position[1, j] - storage.position[1, i]
         Δxijy = storage.position[2, j] - storage.position[2, i]
@@ -348,7 +348,7 @@ function cou_force_density_point!(storage::BBTMStorage, system::Peridynamics.Bon
     for bond_id in Peridynamics.each_bond_idx(system, i)
         bond = bonds[bond_id]
         j, L = bond.neighbor, bond.length 
-        mof_mh =  1.0 #mbd_m[bond_id]
+        mof_mh = mbd_m[bond_id]
 
         Δxij = Peridynamics.get_vector_diff(position, i, j)
         temc_avg = 0.5 * (temperature[1, j] + temperature[1, i])
@@ -380,7 +380,7 @@ function cou_force_density_point!(storage::BBTMStorage, system::Peridynamics.Bon
     for bond_id in Peridynamics.each_bond_idx(system, i)
         bond = bonds[bond_id]
         j, L = bond.neighbor, bond.length 
-        mof_mh =  1.0 #mbd_m[bond_id]
+        mof_mh = mbd_m[bond_id]
         Δxij = Peridynamics.get_vector_diff(position, i, j)
 
         params_j = Peridynamics.get_params(paramhandler, j)

@@ -58,8 +58,15 @@ function Base.show(io::IO, ::MIME"text/plain", @nospecialize(vv::Thermomechstep)
 end
 
 function Peridynamics.init_time_solver!(vv::Thermomechstep, dh::Peridynamics.AbstractDataHandler)
-    vv.Δt_therm = calc_stable_timestep_th(dh, vv.safety_factor)
-    vv.Δt_mech = Peridynamics.calc_stable_timestep(dh, vv.safety_factor)
+    t_factors, m_factors = modify_tm(dh)
+    return Peridynamics.init_time_solver!(vv, dh, t_factors, m_factors)
+end
+
+function Peridynamics.init_time_solver!(vv::Thermomechstep, dh::Peridynamics.AbstractDataHandler,
+                                        t_factors::Vector{Vector{Float64}},
+                                        m_factors::Union{Nothing,Vector{Vector{Float64}}} = nothing)
+    vv.Δt_therm = calc_stable_timestep_th(dh, vv.safety_factor, t_factors)
+    vv.Δt_mech = calc_stable_timestep_m(dh, vv.safety_factor, m_factors)
     if vv.Δt < 0
         vv.Δt = minimum([vv.Δt_therm, vv.Δt_mech])
     elseif vv.Δt > minimum([vv.Δt_therm, vv.Δt_mech]) 
@@ -80,6 +87,34 @@ function Peridynamics.init_time_solver!(vv::Thermomechstep, dh::Peridynamics.Abs
     return nothing
 end
 
+# stable Δt of the velocity-Verlet update with surface-corrected bond constants (m_factors)
+function calc_stable_timestep_m(dh::Peridynamics.ThreadsBodyDataHandler, safety_factor::Float64,
+                                m_factors = nothing)
+    isnothing(m_factors) && return Peridynamics.calc_stable_timestep(dh, safety_factor)
+    Δt = zeros(length(dh.chunks))
+    @threads :static for chunk_id in eachindex(dh.chunks)
+        chunk = dh.chunks[chunk_id]
+        fac = m_factors[chunk_id]
+        dtmin = Inf
+        for point_id in Peridynamics.each_point_idx(chunk)
+            pp = Peridynamics.get_params(chunk, point_id)
+            dtsum = 0.0
+            for bond_id in Peridynamics.each_bond_idx(chunk.system, point_id)
+                bond = chunk.system.bonds[bond_id]
+                dtsum += chunk.system.volume[bond.neighbor] * pp.bc * fac[bond_id] / bond.length
+            end
+            dtsum > 0.0 && (dtmin = min(dtmin, sqrt(2 * pp.rho / dtsum)))
+        end
+        Δt[chunk_id] = dtmin
+    end
+    return minimum(Δt) * safety_factor
+end
+
+function calc_stable_timestep_m(dh::Peridynamics.AbstractDataHandler, safety_factor::Float64,
+                                m_factors = nothing)
+    return Peridynamics.calc_stable_timestep(dh, safety_factor)
+end
+
 function Thermomechstep_check(vv::Thermomechstep)
     if vv.end_time < 0
         error("`end_time` of Thermomechstep smaller than zero!\n")
@@ -98,10 +133,14 @@ function Thermomechstep_check(vv::Thermomechstep)
 end
 
 function solve_thermomech_struct!(dh::Peridynamics.AbstractDataHandler, job::Job)
+    return solve_thermomech_struct!(dh, job, modify_tm(dh)...)
+end
+
+function solve_thermomech_struct!(dh::Peridynamics.AbstractDataHandler, job::Job,
+                                  t_factors::Vector{Vector{Float64}}, m_factors::Vector{Vector{Float64}})
     options = job.options
     Δt = job.time_solver.Δt
 
-    t_factors, m_factors = new_modify_tm(dh)
     conv, radi = find_sec_bcs_points(dh)    
     
     if mpi_isroot()

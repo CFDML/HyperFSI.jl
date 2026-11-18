@@ -43,12 +43,13 @@ function submit_threads_therm(job::FSI_job, hsource_bc::Matrix{Float64}, geo::Po
         Peridynamics.log_create_data_handler_start()
         dh = Peridynamics.threads_data_handler(job.spatial_setup, job.s_time_solver, n_chunks)
         init_flow_time_solver!(job.f_time_solver)
-        Peridynamics.init_time_solver!(job.s_time_solver, dh)
+        t_factors = modify_t(dh)
+        Peridynamics.init_time_solver!(job.s_time_solver, dh, t_factors)
         Peridynamics.initialize!(dh, job.s_time_solver)
         Peridynamics.log_create_data_handler_end()
         Peridynamics.log_data_handler(job.options, dh)
         fsi_log_timesolver(job.options, job.f_time_solver, job.s_time_solver)
-        solve_therm!(dh, job, geo, job.options, hsource_bc; output = output, output_vars = output_vars, ref = ref)
+        solve_therm!(dh, job, geo, job.options, hsource_bc, t_factors; output = output, output_vars = output_vars, ref = ref)
     end
     Peridynamics.log_simulation_duration(job.options, simulation_duration)
     return dh
@@ -83,7 +84,8 @@ function submit_mpi_therm(job::FSI_job, hsource_bc::Matrix{Float64}, geo::Post2D
     end
 end
 
-function solve_therm!(dh::Peridynamics.AbstractDataHandler, job::FSI_job, geo::Post2D, options::Peridynamics.AbstractJobOptions, hsource_bc::Matrix{Float64}; output = nothing, output_vars = nothing, ref = nothing)
+function solve_therm!(dh::Peridynamics.AbstractDataHandler, job::FSI_job, geo::Post2D, options::Peridynamics.AbstractJobOptions, hsource_bc::Matrix{Float64},
+                      t_factors::Vector{Vector{Float64}} = modify_t(dh); output = nothing, output_vars = nothing, ref = nothing)
     ks = job.flow_setup
     Δt = min(job.s_time_solver.Δt, job.f_time_solver.Δt)
     sys_n = job.s_time_solver.n_steps
@@ -97,7 +99,6 @@ function solve_therm!(dh::Peridynamics.AbstractDataHandler, job::FSI_job, geo::P
         ib = IBM2D(ps, geo.pos, geo.bc_edge, ref)
     end
 
-    t_factors = modify_t(dh)
     conv, radi = find_sec_bcs_points(dh)    
     
     pro = Progress(sys_n; dt=1, desc="solve...", color=:normal, barlen=20,
@@ -132,18 +133,20 @@ function submit_threads_thermomech(job::FSI_job, bcst::Bcstruct, geo::Post2D, n_
         Peridynamics.log_create_data_handler_start()
         dh = Peridynamics.threads_data_handler(job.spatial_setup, job.s_time_solver, n_chunks)
         init_flow_time_solver!(job.f_time_solver)
-        Peridynamics.init_time_solver!(job.s_time_solver, dh)
+        t_factors, m_factors = modify_tm(dh)
+        init_struct_time_solver!(job.s_time_solver, dh, t_factors, m_factors)
         Peridynamics.initialize!(dh, job.s_time_solver)
         Peridynamics.log_create_data_handler_end()
         Peridynamics.log_data_handler(job.options, dh)
         fsi_log_timesolver(job.options, job.f_time_solver, job.s_time_solver)
-        solve_thermomech!(dh, job, geo, bcst; output = output, output_vars = output_vars, ref = ref)
+        solve_thermomech!(dh, job, geo, bcst, t_factors, m_factors; output = output, output_vars = output_vars, ref = ref)
     end
     Peridynamics.log_simulation_duration(job.options, simulation_duration)
     return dh
 end
 
-function solve_thermomech!(dh::Peridynamics.AbstractDataHandler, job::FSI_job, geo::Post2D, bcst::Bcstruct; output = nothing, output_vars = nothing, ref = nothing)
+function solve_thermomech!(dh::Peridynamics.AbstractDataHandler, job::FSI_job, geo::Post2D, bcst::Bcstruct,
+                    t_factors::Vector{Vector{Float64}}, m_factors::Vector{Vector{Float64}}; output = nothing, output_vars = nothing, ref = nothing)
     ks = job.flow_setup
     options = job.options
     Δt = min(job.s_time_solver.Δt, job.f_time_solver.Δt)
@@ -159,7 +162,6 @@ function solve_thermomech!(dh::Peridynamics.AbstractDataHandler, job::FSI_job, g
     end
     ib0 = IBM2D(ps, geo.pos, geo.bc_edge, ref)
 
-    t_factors, m_factors = new_modify_tm(dh)
     conv, radi = find_sec_bcs_points(dh)    
     
     pro = Progress(sys_n; dt=1, desc="solve...", color=:normal, barlen=20,
@@ -198,18 +200,20 @@ function submit_threads_thermomech_dual(job::FSI_job, bcst::Bcstruct, geo::Post2
         Peridynamics.log_create_data_handler_start()
         dh = Peridynamics.threads_data_handler(job.spatial_setup, job.s_time_solver, n_chunks)
         init_flow_time_solver!(job.f_time_solver)
-        Peridynamics.init_time_solver!(job.s_time_solver, dh)
+        t_factors, m_factors = modify_tm(dh)
+        init_struct_time_solver!(job.s_time_solver, dh, t_factors, m_factors)
         Peridynamics.initialize!(dh, job.s_time_solver)
         Peridynamics.log_create_data_handler_end()
         Peridynamics.log_data_handler(job.options, dh)
         fsi_log_timesolver(job.options, job.f_time_solver, job.s_time_solver)
-        solve_thermomech_dual!(dh, job, geo, bcst; output = output, output_vars = output_vars, ref = ref)
+        solve_thermomech_dual!(dh, job, geo, bcst, t_factors, m_factors; output = output, output_vars = output_vars, ref = ref)
     end
     Peridynamics.log_simulation_duration(job.options, simulation_duration)
     return dh
 end
 
-function solve_thermomech_dual!(dh::Peridynamics.AbstractDataHandler, job::FSI_job, geo::Post2D, bcst::Bcstruct; output = nothing, output_vars = nothing, ref = nothing)
+function solve_thermomech_dual!(dh::Peridynamics.AbstractDataHandler, job::FSI_job, geo::Post2D, bcst::Bcstruct,
+                    t_factors::Vector{Vector{Float64}}, m_factors::Vector{Vector{Float64}}; output = nothing, output_vars = nothing, ref = nothing)
     ks = job.flow_setup
     options = job.options
     Δt = min(job.s_time_solver.Δt, job.f_time_solver.Δt)
@@ -225,7 +229,6 @@ function solve_thermomech_dual!(dh::Peridynamics.AbstractDataHandler, job::FSI_j
     end
     ib0 = IBM2D(ps, geo.pos, geo.bc_edge, ref)
 
-    t_factors, m_factors = new_modify_tm(dh)
     conv, radi = find_sec_bcs_points(dh)    
     
     pro = Progress(sys_n; dt=1, desc="solve...", color=:normal, barlen=20,
@@ -293,12 +296,13 @@ function T_submit_threads(job::Job, n_chunks::Int)
         Peridynamics.log_spatial_setup(job.options, job.spatial_setup)
         Peridynamics.log_create_data_handler_start()
         dh = Peridynamics.threads_data_handler(job.spatial_setup, job.time_solver, n_chunks)
-        Peridynamics.init_time_solver!(job.time_solver, dh)
+        t_factors = modify_t(dh)
+        Peridynamics.init_time_solver!(job.time_solver, dh, t_factors)
         Peridynamics.initialize!(dh, job.time_solver)
         Peridynamics.log_create_data_handler_end()
         Peridynamics.log_data_handler(job.options, dh)
         Peridynamics.log_timesolver(job.options, job.time_solver)
-        solve_therm_struct!(dh, job)
+        solve_therm_struct!(dh, job, t_factors)
     end
     Peridynamics.log_simulation_duration(job.options, simulation_duration)
     return dh
@@ -311,12 +315,13 @@ function TM_submit_threads(job::Job, n_chunks::Int)
         Peridynamics.log_spatial_setup(job.options, job.spatial_setup)
         Peridynamics.log_create_data_handler_start()
         dh = Peridynamics.threads_data_handler(job.spatial_setup, job.time_solver, n_chunks)
-        Peridynamics.init_time_solver!(job.time_solver, dh)
+        t_factors, m_factors = modify_tm(dh)
+        init_struct_time_solver!(job.time_solver, dh, t_factors, m_factors)
         Peridynamics.initialize!(dh, job.time_solver)
         Peridynamics.log_create_data_handler_end()
         Peridynamics.log_data_handler(job.options, dh)
         Peridynamics.log_timesolver(job.options, job.time_solver)
-        solve_thermomech_struct!(dh, job)
+        solve_thermomech_struct!(dh, job, t_factors, m_factors)
     end
     Peridynamics.log_simulation_duration(job.options, simulation_duration)
     return dh
@@ -329,12 +334,13 @@ function DTM_submit_threads(job::Job, n_chunks::Int)
         Peridynamics.log_spatial_setup(job.options, job.spatial_setup)
         Peridynamics.log_create_data_handler_start()
         dh = Peridynamics.threads_data_handler(job.spatial_setup, job.time_solver, n_chunks)
-        Peridynamics.init_time_solver!(job.time_solver, dh)
+        t_factors, m_factors = modify_tm(dh)
+        init_struct_time_solver!(job.time_solver, dh, t_factors, m_factors)
         Peridynamics.initialize!(dh, job.time_solver)
         Peridynamics.log_create_data_handler_end()
         Peridynamics.log_data_handler(job.options, dh)
         Peridynamics.log_timesolver(job.options, job.time_solver)
-        solve_dual_thermomech_struct!(dh, job)
+        solve_dual_thermomech_struct!(dh, job, t_factors, m_factors)
     end
     Peridynamics.log_simulation_duration(job.options, simulation_duration)
     return dh
@@ -354,3 +360,9 @@ function merge_chunk(C::Peridynamics.AbstractThreadsBodyDataHandler)
     end
     return pd_out
 end
+
+# Initialise a structural time solver with the surface-correction factors computed at submit time.
+init_struct_time_solver!(vv::Thermomechstep, dh, t_factors, m_factors) =
+    Peridynamics.init_time_solver!(vv, dh, t_factors, m_factors)
+init_struct_time_solver!(vv::Peridynamics.AbstractTimeSolver, dh, t_factors, m_factors) =
+    Peridynamics.init_time_solver!(vv, dh, t_factors)

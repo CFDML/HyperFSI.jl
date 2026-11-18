@@ -67,8 +67,14 @@ function Base.show(io::IO, ::MIME"text/plain", @nospecialize(vv::Dualstep))
 end
 
 function Peridynamics.init_time_solver!(vv::Dualstep, dh::Peridynamics.AbstractDataHandler)
+    t_factors, _ = modify_tm(dh)
+    return Peridynamics.init_time_solver!(vv, dh, t_factors)
+end
+
+function Peridynamics.init_time_solver!(vv::Dualstep, dh::Peridynamics.AbstractDataHandler,
+                                        t_factors::Vector{Vector{Float64}})
     if vv.Δt < 0
-        vv.Δt = calc_stable_timestep_th(dh, vv.safety_factor)
+        vv.Δt = calc_stable_timestep_th(dh, vv.safety_factor, t_factors)
     end
     if vv.end_time < 0
         vv.end_time = vv.n_steps * vv.Δt
@@ -111,13 +117,16 @@ function Dualstep_check(vv::Dualstep)
 end
 
 function solve_dual_thermomech_struct!(dh::Peridynamics.AbstractDataHandler, job::Job)
-    
+    return solve_dual_thermomech_struct!(dh, job, modify_tm(dh)...)
+end
+
+function solve_dual_thermomech_struct!(dh::Peridynamics.AbstractDataHandler, job::Job,
+                                       t_factors::Vector{Vector{Float64}}, m_factors::Vector{Vector{Float64}})
     options = job.options
     vv = job.time_solver
     Δt = vv.Δt
     adr = Peridynamics.DynamicRelaxation(steps = vv.ADRn_steps, damping_factor=vv.Λ)
     Peridynamics.init_density_matrix!(dh, adr)
-    t_factors, m_factors = new_modify_tm(dh)
     conv, radi = find_sec_bcs_points(dh)    
     
     if mpi_isroot()

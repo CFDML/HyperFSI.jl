@@ -54,10 +54,16 @@ function Base.show(io::IO, ::MIME"text/plain", @nospecialize(vv::Thermstep))
 end
 
 function Peridynamics.init_time_solver!(vv::Thermstep, dh::Peridynamics.AbstractDataHandler)
+    return Peridynamics.init_time_solver!(vv, dh, modify_t(dh))
+end
+
+function Peridynamics.init_time_solver!(vv::Thermstep, dh::Peridynamics.AbstractDataHandler,
+                                        t_factors::Vector{Vector{Float64}})
+    Δt_stable = calc_stable_timestep_th(dh, vv.safety_factor, t_factors)
     if vv.Δt < 0
-        vv.Δt = calc_stable_timestep_th(dh, vv.safety_factor)
+        vv.Δt = Δt_stable
     else
-        vv.Δt = min(calc_stable_timestep_th(dh, vv.safety_factor), vv.Δt)
+        vv.Δt = min(Δt_stable, vv.Δt)
     end
     if vv.end_time < 0
         vv.end_time = vv.n_steps * vv.Δt
@@ -87,55 +93,60 @@ function Thermstep_check(vv::Thermstep)
     return nothing
 end
 
-#stable Δt 
-function calc_stable_timestep_th(dh::Peridynamics.AbstractDataHandler, safety_factor::Float64)
-    throw(MethodError(calc_stable_timestep_th, dh, safety_factor))
+# stable Δt of the explicit thermal update; the bond-wise surface-correction factors
+# (t_factors, one vector per chunk) scale the micro-conductivity of each bond.
+# Without factors (t_factors = nothing) the uncorrected bonds are used.
+function calc_stable_timestep_th(dh::Peridynamics.AbstractDataHandler, safety_factor::Float64,
+                                 t_factors = nothing)
+    throw(MethodError(calc_stable_timestep_th, (dh, safety_factor, t_factors)))
 end
 
-function calc_stable_timestep_th(dh::Peridynamics.ThreadsBodyDataHandler, safety_factor::Float64)
+function calc_stable_timestep_th(dh::Peridynamics.ThreadsBodyDataHandler, safety_factor::Float64,
+                                 t_factors = nothing)
     Δt = zeros(length(dh.chunks))
     @threads :static for chunk_id in eachindex(dh.chunks)
-        Δt[chunk_id] = calc_timestep_th(dh.chunks[chunk_id])
+        fac = isnothing(t_factors) ? nothing : t_factors[chunk_id]
+        Δt[chunk_id] = calc_timestep_th(dh.chunks[chunk_id], fac)
     end
     return minimum(Δt) * safety_factor
 end
 
-function calc_stable_timestep_th(dh::Peridynamics.ThreadsMultibodyDataHandler, safety_factor::Float64)
-    Δt = minimum(calc_stable_timestep_th(bdh, safety_factor) for bdh in each_body_dh(dh))
-    return Δt
-end
-
-function calc_stable_timestep_th(dh::Peridynamics.MPIBodyDataHandler, safety_factor::Float64)
-    _Δt = calc_timestep_th(dh.chunk)
+function calc_stable_timestep_th(dh::Peridynamics.MPIBodyDataHandler, safety_factor::Float64,
+                                 t_factors = nothing)
+    fac = isnothing(t_factors) ? nothing : only(t_factors)
+    _Δt = calc_timestep_th(dh.chunk, fac)
     Δt = MPI.Allreduce(_Δt, MPI.MIN, mpi_comm())
     return Δt * safety_factor
 end
 
-function calc_timestep_th(b::Peridynamics.AbstractBodyChunk)
+function calc_timestep_th(b::Peridynamics.AbstractBodyChunk, fac = nothing)
     isempty(Peridynamics.each_point_idx(b)) && return Inf
     Δt = fill(Inf, length(Peridynamics.each_point_idx(b.system.chunk_handler)))
     for point_id in Peridynamics.each_point_idx(b.system.chunk_handler)
         pp = Peridynamics.get_params(b, point_id)
-        Δt[point_id] = calc_timestep_point_th(b.system, pp, point_id)
+        Δt[point_id] = calc_timestep_point_th(b.system, pp, point_id, fac)
     end
     return minimum(Δt)
 end
 
-# stable time step of thermal calculation
-function calc_timestep_point_th(bd::Peridynamics.BondSystem, params::Peridynamics.AbstractPointParameters, point_id::Int)
+# stable time step of thermal calculation (forward Euler: ρ c_v / Σ_j k_p f_ij V_j / ξ)
+function calc_timestep_point_th(bd::Peridynamics.BondSystem, params::Peridynamics.AbstractPointParameters,
+                                point_id::Int, fac = nothing)
     dtsum = 0.0
     for bond_id in Peridynamics.each_bond_idx(bd, point_id)
         bond = bd.bonds[bond_id]
-        dtsum += bd.volume[bond.neighbor] * params.kp / bond.length
+        f = isnothing(fac) ? 1.0 : fac[bond_id]
+        dtsum += bd.volume[bond.neighbor] * params.kp * f / bond.length
     end
+    dtsum <= 0.0 && return Inf
     return  params.rho * params.cv / dtsum
 end
 
-function solve_therm_struct!(dh::Peridynamics.AbstractDataHandler, job::Job)
+function solve_therm_struct!(dh::Peridynamics.AbstractDataHandler, job::Job,
+                             t_factors::Vector{Vector{Float64}} = modify_t(dh))
     options = job.options
     Δt = job.time_solver.Δt
 
-    t_factors = new_modify_t(dh)
     conv, radi = find_sec_bcs_points(dh)    
     
     if mpi_isroot()

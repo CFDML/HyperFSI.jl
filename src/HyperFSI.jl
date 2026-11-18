@@ -25,6 +25,9 @@ export Post2D, Post3D, InpMesh, read_inp, pd_sets, domain_elements, section_mate
 # New Material models
 export BBTMaterial, BBTMMaterial, BBTTMaterial
 
+# Surface-effect correction
+export modify_t, modify_m, modify_tm
+
 
 # New Discretization
 export hsource_bc!, hsource_databc!, temperature_ic!, temperature_bc!, temperature_databc!, second_bcs!, find_sec_bcs_points 
@@ -38,7 +41,7 @@ include("IBM/post_2d.jl")
 include("IBM/post_3d.jl")
 include("IBM/ibm.jl")
 
-include("structure/physics/modify.jl")
+include("structure/physics/surface_effect.jl")
 include("structure/physics/new_boundaries.jl")
 include("structure/time_solvers/thermstep.jl")
 include("structure/time_solvers/thermomechstep.jl")
