@@ -206,13 +206,14 @@ function cal_error(chunks) #::Vector{Peridynamics.BodyChunk{}}
     #
     for i in eachindex(chunks)
         for j in eachindex(chunks[i].system.chunk_handler.loc_points)
-            errorv += abs(chunks[i].storage.velocity_half[1,j]) 
-            + abs(chunks[i].storage.velocity_half[2,j])
-            + abs(chunks[i].storage.velocity_half[3,j])
+            # all three components (a leading `+` on a new line would start a new statement)
+            errorv += abs(chunks[i].storage.velocity_half[1,j]) +
+                      abs(chunks[i].storage.velocity_half[2,j]) +
+                      abs(chunks[i].storage.velocity_half[3,j])
 
-            erroru += abs(chunks[i].storage.displacement[1,j]) 
-            + abs(chunks[i].storage.displacement[2,j])
-            + abs(chunks[i].storage.displacement[3,j])
+            erroru += abs(chunks[i].storage.displacement[1,j]) +
+                      abs(chunks[i].storage.displacement[2,j]) +
+                      abs(chunks[i].storage.displacement[3,j])
         end
     end
     if erroru ≈ 0.0
