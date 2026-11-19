@@ -229,6 +229,9 @@ function solve_thermomech_dual!(dh::Peridynamics.AbstractDataHandler, job::FSI_j
     end
     ib0 = IBM2D(ps, geo.pos, geo.bc_edge, ref)
 
+    # ADR needs the stable mass (density) matrix, as in the PD-only Dualstep solver
+    adr = Peridynamics.DynamicRelaxation(steps = job.s_time_solver.ADRn_steps, damping_factor = job.s_time_solver.Λ)
+    Peridynamics.init_density_matrix!(dh, adr)
     conv, radi = find_sec_bcs_points(dh)    
     
     pro = Progress(sys_n; dt=1, desc="solve...", color=:normal, barlen=20,
