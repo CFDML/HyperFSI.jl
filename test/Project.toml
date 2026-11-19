@@ -1,4 +1,10 @@
 [deps]
+KitBase = "86eed249-3a28-466f-8d3a-596821e1af9a"
+Peridynamics = "4dc47793-80f3-4232-b30e-ca78ca9d621b"
 HyperFSI = "137c1f4f-298f-477f-93c8-6387cb2a9eda"
 Test = "8dfed614-e22c-5e08-85e1-65c5234f0b40"
 TestItemRunner = "f8b46487-2199-4994-9208-9a1283c18c0a"
+
+[compat]
+Test = "1"
+TestItemRunner = "1"

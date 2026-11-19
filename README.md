@@ -1,5 +1,8 @@
 # HyperFSI.jl
 
+[![CI](https://github.com/CFDML/HyperFSI.jl/actions/workflows/ci.yml/badge.svg)](https://github.com/CFDML/HyperFSI.jl/actions/workflows/ci.yml)
+[![codecov](https://codecov.io/gh/CFDML/HyperFSI.jl/graph/badge.svg)](https://codecov.io/gh/CFDML/HyperFSI.jl)
+
 
 ## Overview
 This computational framework is specifically designed for high-fidelity modeling of strongly coupled interactions between hypersonic flows and deformable structures with fracture mechanics. Its core capabilities include:

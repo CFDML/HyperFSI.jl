@@ -1,2 +1,4 @@
 Manifest.toml
-.DS_Store
+.DS_Storeboundary_corrected.vtk
+*.cov
+lcov.info
