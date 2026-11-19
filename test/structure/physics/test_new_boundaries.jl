@@ -234,7 +234,7 @@ end
 
     vv = Thermstep(steps=1) # Time solver setup for thermal diffusion simulation in structure
     job = Peridynamics.Job(body, vv)
-    ret = FSI_submit(job, "T"; quiet=true)
+    ret = HyperFSI.T_submit_threads(job, 1)   # one chunk: the checks below use global point ids
 
     conv, radi = find_sec_bcs_points(ret)
    
@@ -267,7 +267,7 @@ end
 
     vv = Thermstep(steps=1, stepsize = 1e-6) # Time solver setup for thermal diffusion simulation in structure
     job = Peridynamics.Job(body, vv)
-    ret = FSI_submit(job, "T"; quiet=true)
+    ret = HyperFSI.T_submit_threads(job, 1)   # one chunk: the checks below use global point ids
    
     @test ret.chunks[1].storage.hsource[1, 1] == 1e-8*1*(0-1000^4)/0.5
     @test ret.chunks[1].storage.hsource[1, 2] == 25*(0-1000)/0.5
