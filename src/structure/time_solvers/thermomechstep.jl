@@ -75,12 +75,12 @@ function Peridynamics.init_time_solver!(vv::Thermomechstep, dh::Peridynamics.Abs
     if vv.end_time < 0
         vv.end_time = vv.n_steps * vv.Δt
     elseif vv.n_steps < 0
-        vv.n_steps = vv.end_time ÷ vv.Δt + 1
+        vv.n_steps = steps_to_reach(vv.end_time, vv.Δt)
     elseif vv.n_steps >= 0 
         if vv.Δt > vv.end_time / vv.n_steps
             vv.Δt =  vv.end_time / vv.n_steps
         else
-            vv.n_steps =  vv.end_time ÷ vv.Δt + 1
+            vv.n_steps = steps_to_reach(vv.end_time, vv.Δt)
         end
     end
     Thermomechstep_check(vv)

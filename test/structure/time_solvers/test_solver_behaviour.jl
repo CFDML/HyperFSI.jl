@@ -55,7 +55,13 @@ end
 
     v = Thermstep(time=100Δt)                # time only -> number of steps
     Peridynamics.init_time_solver!(v, dh, tf)
-    @test v.n_steps == Int(v.end_time ÷ v.Δt) + 1
+    @test v.n_steps == round(Int, v.end_time / v.Δt)   # exact multiple -> no extra step
+    @test v.n_steps * v.Δt ≥ v.end_time * (1 - 1e-12)
+
+    @test HyperFSI.steps_to_reach(10.0, 1.0) == 10
+    @test HyperFSI.steps_to_reach(10.5, 1.0) == 11
+    @test HyperFSI.steps_to_reach(1e-3, 1.0) == 1
+    @test HyperFSI.steps_to_reach(10 * 0.1, 0.1) == 10       # round-off in end_time/Δt
 
     v = Thermstep(time=2Δt, steps=100)       # both given, Δt reduced to time/steps
     Peridynamics.init_time_solver!(v, dh, tf)
@@ -126,7 +132,8 @@ end
     @test v2.Δt ≈ v.Δt
     v3 = Thermomechstep(time=10v.Δt)
     Peridynamics.init_time_solver!(v3, dh, tf, mf)
-    @test v3.n_steps == Int(v3.end_time ÷ v3.Δt) + 1
+    @test v3.n_steps == round(Int, v3.end_time / v3.Δt)   # exact multiple -> no extra step
+    @test v3.n_steps * v3.Δt ≥ v3.end_time * (1 - 1e-12)
     v4 = Thermomechstep(time=v.Δt, steps=10, stepsize=1.0)
     Peridynamics.init_time_solver!(v4, dh, tf, mf)
     @test v4.Δt ≈ v.Δt / 10
@@ -170,7 +177,8 @@ end
     @test v.end_time ≈ 3v.Δt
     v2 = Dualstep(time=10v.Δt, ADRsteps=1)
     Peridynamics.init_time_solver!(v2, dh)
-    @test v2.n_steps == Int(v2.end_time ÷ v2.Δt) + 1
+    @test v2.n_steps == round(Int, v2.end_time / v2.Δt)   # exact multiple -> no extra step
+    @test v2.n_steps * v2.Δt ≥ v2.end_time * (1 - 1e-12)
     @test_throws ArgumentError Dualstep(steps=1)                       # ADRsteps required
     @test_throws ArgumentError Dualstep(steps=1, ADRsteps=1, d_factor=0)
     @test_throws ArgumentError Dualstep()

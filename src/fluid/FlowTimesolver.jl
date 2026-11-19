@@ -31,7 +31,7 @@ function init_flow_time_solver!(vv::Flowstep)
     if vv.end_time < 0
         vv.end_time = vv.n_steps * vv.Δt
     elseif vv.n_steps < 0
-        vv.n_steps = vv.end_time ÷ vv.Δt + 1
+        vv.n_steps = steps_to_reach(vv.end_time, vv.Δt)
     end
     Flowstep_check(vv)
     return nothing

@@ -1,3 +1,6 @@
+"Smallest number of steps n with n·Δt ≥ end_time (tolerant to round-off in end_time/Δt)."
+steps_to_reach(end_time::Real, Δt::Real) = max(1, ceil(Int, end_time / Δt - 1e-9))
+
 """
     Thermstep(; kwargs...) for thermal_timestep.
 """
@@ -68,12 +71,12 @@ function Peridynamics.init_time_solver!(vv::Thermstep, dh::Peridynamics.Abstract
     if vv.end_time < 0
         vv.end_time = vv.n_steps * vv.Δt
     elseif vv.n_steps < 0
-        vv.n_steps = vv.end_time ÷ vv.Δt + 1
+        vv.n_steps = steps_to_reach(vv.end_time, vv.Δt)
     elseif vv.n_steps >= 0
         if vv.Δt > vv.end_time / vv.n_steps
             vv.Δt =  vv.end_time / vv.n_steps
         else
-            vv.n_steps =  vv.end_time ÷ vv.Δt + 1
+            vv.n_steps = steps_to_reach(vv.end_time, vv.Δt)
         end
     end
     Thermstep_check(vv)
