@@ -167,8 +167,7 @@ end
 
 function thermstep_pd!(dh::Peridynamics.AbstractThreadsBodyDataHandler, options::Peridynamics.AbstractJobOptions,
                           Δt::Float64, n::Int, t_factors::Vector{Vector{Float64}},
-                          conv::Vector{Vector{Int}}, radi::Vector{Vector{Int}})
-    t = n * Δt
+                          conv::Vector{Vector{Int}}, radi::Vector{Vector{Int}}; t::Float64=n * Δt)
     @threads :static for chunk_id in eachindex(dh.chunks)
         chunk = dh.chunks[chunk_id]
         Peridynamics.apply_boundary_conditions!(chunk, t)

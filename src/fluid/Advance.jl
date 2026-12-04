@@ -57,7 +57,7 @@ function ibm_step!(
     a2face::KB.AM{TF}, 
     tt::Int,
     dtf::Float64, 
-    options::Peridynamics.AbstractJobOptions
+    options::Peridynamics.AbstractJobOptions; write_output::Bool=true
 ) where {TC<:Union{ControlVolume,ControlVolume2D},TF<:Union{Interface,Interface2D}}
     
     res = zeros(4)
@@ -66,7 +66,7 @@ function ibm_step!(
     
     update_field!(ks, ctr, a1face, a2face, ib.flags, res)
 
-    export_fluid(ks.ps, ctr, options, tt, dtf)
+    write_output && export_fluid(ks.ps, ctr, options, tt, dtf)
    
     return pressure
 end
@@ -76,11 +76,11 @@ function update_pos(pos::Matrix, bc_edge::Dict{Int64, Vector{Vector{Vector{Float
     new_bc_edge = deepcopy(bc_edge)
     displacement = new_pos .- pos
     B = Dict()
-    for (key,edge) in bc_edge
-        if haskey(B,edge[1][1])
+    for (key, edges) in bc_edge, edge in edges
+        if haskey(B, edge[1])
             error(key)
         end
-        B[edge[1][1]]=key
+        B[edge[1]] = key
     end
     for (key, edge) in bc_edge
         for i in axes(edge, 1)

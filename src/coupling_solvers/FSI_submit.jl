@@ -7,7 +7,12 @@ function FSI_submit(job::FSI_job, bcst::Bcstruct, geo::Post2D, mode::String; out
     quiet = Peridynamics.get_submit_options(o)
     Peridynamics.set_quiet!(quiet)
     
-    if mode == "T" # thermal diffusion in structure
+    if mode in ("StaggeredT", "StaggeredTM")
+        required = mode == "StaggeredT" ? Thermstep : Dualstep
+        job.s_time_solver isa required || throw(ArgumentError("$mode requires $required"))
+        Peridynamics.mpi_run() && throw(ArgumentError("$mode requires the threaded solver"))
+        return submit_staggered(job, bcst, geo; output, output_vars, ref)
+    elseif mode == "T" # thermal diffusion in structure
         if Peridynamics.mpi_run()
             ret = submit_mpi_therm(job, bcst.hsource, geo; output = output, output_vars = output_vars, ref = ref)
         else 

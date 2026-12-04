@@ -59,6 +59,7 @@ include("fluid/output_vtk.jl")
 #coupling_solvers
 include("coupling_solvers/logs.jl") 
 include("coupling_solvers/FSI_job.jl")
+include("coupling_solvers/staggered.jl")
 include("coupling_solvers/FSI_submit.jl") # central of jobs
 end
 

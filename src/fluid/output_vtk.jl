@@ -1,15 +1,16 @@
-function export_fluid(ps::KitBase.AbstractPhysicalSpace2D, ctr::KB.AM, options::Peridynamics.AbstractJobOptions, tt::Int, Δt::Float64)
+function export_fluid(ps::KitBase.AbstractPhysicalSpace2D, ctr::KB.AM, options::Peridynamics.AbstractJobOptions, tt::Int, Δt::Float64; time=tt * Δt)
+    options.export_allowed || return nothing
     file_path = options.flow
     if !isdir(file_path)
         mkdir(file_path)
     end
     if mod(tt, options.freq) == 0
-        write_fluid_vtk(ps, ctr, file_path, tt, Δt)
+        write_fluid_vtk(ps, ctr, file_path, tt, Δt; time)
     end
     return nothing
 end
 
-function write_fluid_vtk(ps, ctr, file_path, tt, dtf)
+function write_fluid_vtk(ps, ctr, file_path, tt, dtf; time=tt * dtf)
     # x = ps.x[:, 1]
     # y = ps.y[1, :]
     x = [ps.x[i, 1] - ps.dx[i, 1]/2 for i in axes(ps.x, 1)]
@@ -29,7 +30,7 @@ function write_fluid_vtk(ps, ctr, file_path, tt, dtf)
             vtk["Velocity"] = velocity
             vtk["Temperature"] = [1.0 / ctr[i,j].prim[end] for i in axes(ps.x,1), j in axes(ps.x, 2)]
             vtk["Pressure"] = [0.5 * ctr[i,j].prim[1] / ctr[i,j].prim[end] for i in axes(ps.x,1), j in axes(ps.x, 2)]
-            pvd[tt*dtf] = vtk
+            pvd[time] = vtk
         end  
     end
 end

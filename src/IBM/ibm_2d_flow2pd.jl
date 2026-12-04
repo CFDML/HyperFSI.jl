@@ -10,6 +10,7 @@ function update_pressure_on_edge!(ps::KB.AbstractPhysicalSpace2D, ctr::KB.AM,
         press_3bc[:, i] .= [0.0, 0.0, 0.0]
     end
 
+    edge_load = zeros(length(edges))
     @threads for iter in axes(edges, 1)
         edge = edges[iter]
         x, y = xips[iter]
@@ -19,7 +20,6 @@ function update_pressure_on_edge!(ps::KB.AbstractPhysicalSpace2D, ctr::KB.AM,
 
         node = nodes[iter]
         pf = [1, x, y, x * y]
-        direc = -1.0 .* xbis[iter]
         nids = ip_nids[iter]
         bids = ip_bids[iter]
 
@@ -37,7 +37,12 @@ function update_pressure_on_edge!(ps::KB.AbstractPhysicalSpace2D, ctr::KB.AM,
             error("No fluid nodes found around the IP node!")
         end
 
-        press_3bc[1:2, node] .+= (p_ref * P1 * norm(edge[1] .- edge[2]) / area[node]) * direc 
+        edge_load[iter] = -p_ref * P1 * norm(edge[1] .- edge[2]) / area[node]
+    end
+    # A PD point can own several edges. Scatter after the threaded edge loop.
+    for (i, node) in pairs(nodes)
+        press_3bc[1, node] += edge_load[i] * nbis[i][1]
+        press_3bc[2, node] += edge_load[i] * nbis[i][2]
     end
 end
 
@@ -55,13 +60,14 @@ function update_hsource_on_edge!(ps::KB.AbstractPhysicalSpace2D, ctr::KB.AM,
         hsource_1bc[i] = 0.0
     end
 
+    edge_load = zeros(length(edges))
     @threads for iter in axes(edges, 1)
         edge = edges[iter]
         x, y = xips[iter]
         node = nodes[iter]
         pd_id = pd_ids[iter]
         pf = [1, x, y, x * y]
-        nx, ny = -1.0 .* xbis[iter]
+        nx, ny = -nbis[iter][1], -nbis[iter][2]
         nids = ip_nids[iter]
         bids = ip_bids[iter]
         t1 = 0.5 * (temperature[pd_id[1][1]] + temperature[pd_id[1][2]]) / tem_ref 
@@ -89,7 +95,10 @@ function update_hsource_on_edge!(ps::KB.AbstractPhysicalSpace2D, ctr::KB.AM,
             error("No fluid nodes found around the IP node!")
         end
 
-        hsource_1bc[node] -= (hs * norm(edge[1] .- edge[2]) / area[node]) * (k * tem_ref / l_ref)
+        edge_load[iter] = -(hs * norm(edge[1] .- edge[2]) / area[node]) * (k * tem_ref / l_ref)
+    end
+    for (i, node) in pairs(nodes)
+        hsource_1bc[node] += edge_load[i]
     end
 end
 

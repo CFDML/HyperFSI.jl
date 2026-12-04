@@ -61,3 +61,88 @@ end
         end
     end
 end
+
+@testitem "Staggered thermal and quasi-static thermomechanical coupling" setup=[FSICase] begin
+    dtf = 1e-8
+    thermal_dt = 2.5dtf
+    stop = 4.25dtf
+    for (mode, mat, solid) in (
+        ("StaggeredT", BBTMaterial(), Thermstep(time=stop, stepsize=thermal_dt)),
+        ("StaggeredTM", BBTMMaterial(), Dualstep(time=stop, stepsize=thermal_dt, ADRsteps=2000)),
+    )
+        mktempdir() do dir
+            job, bcst, geo = FSICase.setup(mat, solid; dir, steps=5)
+            job.f_time_solver.Δt = dtf
+            output = []
+            fields = [:cur_t, :Δt, :fluid_steps, :temperature, :hsource_bc, :pd_out]
+            if mode == "StaggeredTM"
+                point_set!(p -> p[1] < -0.2, job.spatial_setup, :support)
+                for dim in 1:2
+                    velocity_bc!(t -> 0.0, job.spatial_setup, :support, dim)
+                end
+                push!(fields, :adr_converged)
+            end
+            dh = FSI_submit(job, bcst, geo, mode; ref=FSICase.REF, quiet=true,
+                            output, output_vars=fields)
+            @test dh isa Peridynamics.AbstractDataHandler
+            @test length(output) == 2
+            @test first.(output) ≈ [thermal_dt, stop]
+            @test getindex.(output, 2) ≈ [thermal_dt, stop - thermal_dt]
+            @test getindex.(output, 3) == [3, 5]
+            @test all(isfinite, output[end][4])
+            @test any(!iszero, output[1][5])
+            # Initially uniform, so conduction contributes zero in the first window.
+            @test output[1][4] .- 344 ≈ vec(output[1][5]) .* (thermal_dt / 1000) atol=1e-11
+            if mode == "StaggeredT"
+                # Replay the frozen-wall window and integrate the three heat samples
+                # independently, including the half-length last fluid step.
+                ks = job.flow_setup
+                ib = IBM2D(ks.ps, geo.pos, geo.bc_edge, FSICase.REF)
+                ctr, a1, a2 = KitBase.init_fvm(ks; structarray=true)
+                temperature = fill(344.0, size(geo.pos, 2))
+                q = similar(bcst.hsource)
+                heat = zero(q)
+                for (k, dt) in enumerate((dtf, dtf, dtf / 2))
+                    HyperFSI.update_ghost!(ctr, ks.ps, ks.gas, ib, temperature)
+                    HyperFSI.ibm_step!(ks, ib, ctr, a1, a2, k, dt / FSICase.REF.time,
+                                       job.options; write_output=false)
+                    HyperFSI.update_hsource_on_edge!(ks.ps, ctr, geo.pos, geo.area, temperature, q, ib)
+                    heat .+= dt .* q
+                end
+                @test output[1][5] ≈ heat / thermal_dt
+                @test !isapprox(output[1][5], q; rtol=1e-12)
+            else
+                @test any(!iszero, bcst.pressure)
+                @test all(last, output)
+                @test output[end][6][1:3, :] != geo.pos
+                @test output[end][6][4:6, :] ≈
+                      (output[end][6][1:3, :] - output[1][6][1:3, :]) / (stop - thermal_dt)
+            end
+            pvd = read(joinpath(dir, "flow", "full_simulation.pvd"), String)
+            times = [parse(Float64, m[1]) for m in eachmatch(r"timestep=\"([^\"]+)\"", pvd)]
+            @test times ≈ [thermal_dt, stop]
+        end
+    end
+end
+
+@testitem "Staggered coupling stops at the fluid horizon and applies timed solid loads" setup=[FSICase] begin
+    mktempdir() do dir
+        dtf = 1e-8
+        solid = Thermstep(time=8dtf, stepsize=2dtf)
+        job, bcst, geo = FSICase.setup(BBTMaterial(), solid; dir, steps=3)
+        job.f_time_solver.Δt = dtf
+        point_set!(p -> abs(p[1]) < 0.1 && abs(p[2]) < 0.1, job.spatial_setup, :probe)
+        temperature_bc!(t -> 50.0 + t / dtf, job.spatial_setup, :probe)
+        probe = job.spatial_setup.point_sets[:probe]
+        @test !isempty(probe)
+        @test_throws ArgumentError FSI_submit(job, bcst, geo, "StaggeredTM"; quiet=true)
+        output = []
+        FSI_submit(job, bcst, geo, "StaggeredT"; ref=FSICase.REF, quiet=true,
+                   output, output_vars=[:cur_t, :fluid_steps, :temperature])
+        @test first.(output) ≈ [2dtf, 3dtf]
+        @test getindex.(output, 2) == [2, 3]
+        for (time, _, temperature) in output
+            @test all(x -> isapprox(x, 344.0 + time / dtf), temperature[probe])
+        end
+    end
+end

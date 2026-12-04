@@ -145,8 +145,8 @@ end
 
 function thermomech_dualstep_pd!(dh::Peridynamics.AbstractThreadsBodyDataHandler, options::Peridynamics.AbstractJobOptions, Δt::Float64, n::Int,
                         t_factors::Vector{Vector{Float64}}, m_factors::Vector{Vector{Float64}},
-                        conv::Vector{Vector{Int}}, radi::Vector{Vector{Int}}, vv::Dualstep)
-    t = n * Δt
+                        conv::Vector{Vector{Int}}, radi::Vector{Vector{Int}}, vv::Dualstep; t::Float64=n * Δt,
+                        previous_positions=nothing)
     aΔt = 1.0
 
     @threads :static for chunk_id in eachindex(dh.chunks)
@@ -164,8 +164,14 @@ function thermomech_dualstep_pd!(dh::Peridynamics.AbstractThreadsBodyDataHandler
         Peridynamics.exchange_halo_to_loc!(dh, chunk_id)
         chunk = dh.chunks[chunk_id]        
         update_temperature!(chunk, Δt)
+        if !isnothing(previous_positions)
+            # Start each quasi-static equilibrium solve at rest in ADR pseudo-time.
+            fill!(chunk.storage.velocity_half, 0.0)
+            fill!(chunk.storage.velocity_half_old, 0.0)
+        end
     end
 
+    converged = false
     for adrn in 1:vv.ADRn_steps     
         @threads :static for chunk_id in eachindex(dh.chunks)
             chunk = dh.chunks[chunk_id]
@@ -186,18 +192,30 @@ function thermomech_dualstep_pd!(dh::Peridynamics.AbstractThreadsBodyDataHandler
             end
         end   
         
-        if error <= vv.ADRerror
+        if adrn > 1 && error <= vv.ADRerror
+            converged = true
             println("ADR convergence :)")
             break
+        elseif adrn == vv.ADRn_steps && !isnothing(previous_positions)
+            @warn "ADR reached its iteration limit" time=t iterations=adrn relative_increment=error
         end
-        
+
     end
 
     @threads :static for chunk_id in eachindex(dh.chunks)
+        if !isnothing(previous_positions)
+            # The next thermal step uses a physical deformation rate in its
+            # thermoelastic source. ADR velocities belong only to pseudo-time.
+            chunk = dh.chunks[chunk_id]
+            for (i, point) in enumerate(chunk.system.chunk_handler.loc_points), d in 1:3
+                chunk.storage.velocity[d, i] =
+                    (chunk.storage.position[d, i] - previous_positions[d, point]) / Δt
+            end
+        end
         Peridynamics.export_results(dh, options, chunk_id, n, t)
     end
 
-    return nothing
+    return isnothing(previous_positions) ? nothing : converged
 end
 
 function cal_error(chunks) #::Vector{Peridynamics.BodyChunk{}}
@@ -217,7 +235,7 @@ function cal_error(chunks) #::Vector{Peridynamics.BodyChunk{}}
         end
     end
     if erroru ≈ 0.0
-        error = 1.0
+        error = iszero(errorv) ? 0.0 : 1.0
     else
         error = errorv/erroru
     end

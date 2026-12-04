@@ -217,6 +217,48 @@ job = FSI_job(ks, body, fv, vv;
 ret = FSI_submit(job, bcst, geo, "T"; ref = ref)
 ```
 
+### Multirate staggered coupling (2D, threaded)
+
+Set both solvers to the same physical end time. `Flowstep.stepsize` is the
+maximum fluid substep in seconds. The solid solver limits the thermal window
+by the explicit conduction stability estimate. With different end times, the
+coupled run stops at the earlier one. The last substep of each window and the
+last thermal window are shortened as needed.
+
+| Mode passed to `FSI_submit` | Fluid solver | Solid solver | Interface update |
+| --- | --- | --- | --- |
+| `"StaggeredT"` | `Flowstep` | `Thermstep` | Fixed wall, updated temperature |
+| `"StaggeredTM"` | `Flowstep` | `Dualstep` | Updated temperature and quasi-static thermal deformation |
+
+For fixed-wall conjugate heat transfer, use the body and boundary data from
+the preceding example.
+
+```julia
+fv = Flowstep(time=t_end, stepsize=dt_fluid)
+vv = Thermstep(time=t_end, stepsize=dt_thermal)
+job = FSI_job(ks, body, fv, vv; path="staggered_T", freq=1)
+dh = FSI_submit(job, bcst, geo, "StaggeredT"; ref=ref)
+```
+
+For quasi-static deformation, set up a `BBTMMaterial` body with the intended
+mechanical supports and the same heat-source boundary registration. Register
+the pressure load on that body before constructing the job.
+
+```julia
+Peridynamics.forcedensity_databc!(body, bcst.pressure, :all_points, [1, 2, 3])
+vv = Dualstep(time=t_end, stepsize=dt_thermal, ADRsteps=1000, ADRerror=1e-5)
+job = FSI_job(ks, body, fv, vv; path="staggered_TM", freq=1)
+dh = FSI_submit(job, bcst, geo, "StaggeredTM"; ref=ref)
+```
+
+The flow evolves at fixed wall temperature and geometry during each window.
+The solid receives the time-weighted wall heat source. In `StaggeredTM`, the
+end-of-window pressure and updated temperature drive the ADR equilibrium
+solve. The displacement change over the physical window supplies the velocity
+for the next thermal step’s thermoelastic source. Output frequency counts completed thermal windows, with fluid and
+solid output at the same physical time. The existing `T`, `TM`, and `DTM`
+modes retain their common-step scheduling.
+
 ## Contributing
 We warmly welcome contributions of all kinds! Here's how you can contribute:
 
