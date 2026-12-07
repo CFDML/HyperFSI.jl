@@ -1,7 +1,7 @@
 name = "HyperFSI"
 uuid = "137c1f4f-298f-477f-93c8-6387cb2a9eda"
-authors = ["ShiWeiHuH <hushiwei@imech.ac.cn>, Mingshuo Han <hanmingshuo@imech.ac.cn>, Tianbai Xiao <tianbaixiao@gmail.com>"]
 version = "0.1.0"
+authors = ["ShiWeiHuH <hushiwei@imech.ac.cn>, Mingshuo Han <hanmingshuo@imech.ac.cn>, Tianbai Xiao <tianbaixiao@gmail.com>"]
 
 [deps]
 Dates = "ade2ca70-3891-5945-98fb-dc099432e06a"
@@ -26,7 +26,7 @@ KitBase = "0.9"
 LinearAlgebra = "1"
 MPI = "0.20.22"
 OffsetArrays = "1.12"
-Peridynamics = "0.4.2"
+Peridynamics = "0.4.2, 0.5"
 PointNeighbors = "0.5"
 ProgressMeter = "1.9"
 Reexport = "1.2.2"
